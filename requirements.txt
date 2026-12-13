@@ -1,0 +1,29 @@
+# --- Agent framework & LLM ---
+langgraph>=0.2.0
+google-genai>=1.0.0
+
+# --- Backend ---
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+pydantic>=2.6.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+
+# --- Resume parsing ---
+pymupdf>=1.24.0
+
+# --- Database ---
+pymongo>=4.6.0
+
+# --- Vector search ---
+faiss-cpu>=1.8.0; python_version < "3.15"   # no wheels for 3.15 yet -> NumPy fallback is used
+numpy>=1.26.0
+
+# --- Frontend ---
+streamlit>=1.50.0
+pandas>=2.0.0
+
+# --- Testing ---
+pytest>=8.0.0
+httpx>=0.27.0
