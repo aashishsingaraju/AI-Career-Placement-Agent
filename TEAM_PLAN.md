@@ -156,7 +156,7 @@ The backend side is already done. The full payload reference is in `n8n/README.m
 
 ---
 
-## 6. Workstream C: Integration and deployment (Akshita)
+## 6. Workstream C: Integration and deployment
 
 ### Recommended hosting (free or cheap tiers, good for a student demo)
 
