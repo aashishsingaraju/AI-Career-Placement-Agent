@@ -25,5 +25,8 @@ dist/
 Thumbs.db
 *.log
 
+# Files saved by the Claude desktop app
+Claude outputs/
+
 # n8n local data (docker-compose)
 n8n_data/

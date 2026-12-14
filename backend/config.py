@@ -42,6 +42,10 @@ class Settings:
     N8N_WEBHOOK_URL: str = os.getenv("N8N_WEBHOOK_URL", "").strip()
     N8N_WEBHOOK_SECRET: str = os.getenv("N8N_WEBHOOK_SECRET", "").strip()
 
+    # Sign-in (JWT). Use a long random string in production.
+    JWT_SECRET: str = os.getenv("JWT_SECRET", "").strip()
+    JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
+
     # Web
     # Comma-separated list of allowed browser origins, or "*" for any (dev only).
     CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "*")

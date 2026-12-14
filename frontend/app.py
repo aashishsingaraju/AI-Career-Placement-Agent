@@ -37,16 +37,28 @@ st.markdown(
 
 # ------------------------------------------------------------------ helpers
 def api(method: str, path: str, **kwargs):
+    headers = kwargs.pop("headers", {}) or {}
+    token = st.session_state.get("token")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     try:
-        resp = requests.request(method, f"{BACKEND}{path}", timeout=kwargs.pop("timeout", 60), **kwargs)
+        resp = requests.request(method, f"{BACKEND}{path}", timeout=kwargs.pop("timeout", 60), headers=headers, **kwargs)
     except requests.ConnectionError:
         st.error(f"Cannot reach the backend at {BACKEND}. Start it with: `uvicorn backend.main:app --port 8000`")
         return None
+    if resp.status_code == 401 and not path.startswith("/auth/"):
+        # Token expired or backend restarted with a new secret -> back to the sign-in screen.
+        for key in ("token", "user", "analysis", "interview"):
+            st.session_state.pop(key, None)
+        st.session_state["auth_notice"] = "Your session has expired. Please sign in again."
+        st.rerun()
     if resp.status_code >= 400:
         try:
             detail = resp.json().get("detail")
         except Exception:
             detail = resp.text
+        if isinstance(detail, list):  # FastAPI validation errors
+            detail = "; ".join(f"{'.'.join(str(x) for x in d.get('loc', [])[1:])}: {d.get('msg')}" for d in detail)
         st.error(f"Error {resp.status_code}: {detail}")
         return None
     return resp.json()
@@ -75,10 +87,63 @@ def get_roles():
 ss = st.session_state
 ss.setdefault("analysis", None)
 ss.setdefault("interview", None)
+ss.setdefault("token", None)
+ss.setdefault("user", None)
+
+
+# ------------------------------------------------------------------ sign-in
+def sign_in_screen() -> None:
+    """Login / register page. Stops the script until the user is signed in."""
+    _, mid, _ = st.columns([1, 2, 1])
+    with mid:
+        st.title("🎯 AI Career & Placement Agent")
+        st.caption("Resume analysis, job matching, skill-gap roadmap and mock interviews, powered by a team of AI agents.")
+        if get_health() is None:
+            st.error(f"Backend offline at {BACKEND}. Start it with `run_backend.bat` and refresh.")
+        if ss.get("auth_notice"):
+            st.info(ss.pop("auth_notice"))
+        login_tab, register_tab = st.tabs(["Log in", "Create account"])
+        with login_tab:
+            with st.form("login"):
+                email = st.text_input("Email")
+                password = st.text_input("Password", type="password")
+                submitted = st.form_submit_button("Log in", type="primary", width="stretch")
+            if submitted:
+                res = api("POST", "/auth/login", json={"email": email, "password": password})
+                if res:
+                    ss.token, ss.user = res["token"], res["user"]
+                    st.rerun()
+        with register_tab:
+            with st.form("register"):
+                name = st.text_input("Full name")
+                email = st.text_input("Email", key="reg_email")
+                password = st.text_input("Password (min 8 characters)", type="password", key="reg_pw")
+                confirm = st.text_input("Confirm password", type="password")
+                submitted = st.form_submit_button("Create account", type="primary", width="stretch")
+            if submitted:
+                if password != confirm:
+                    st.error("Passwords do not match.")
+                else:
+                    res = api("POST", "/auth/register", json={"name": name, "email": email, "password": password})
+                    if res:
+                        ss.token, ss.user = res["token"], res["user"]
+                        st.rerun()
+    st.stop()
+
+
+if not ss.token:
+    sign_in_screen()
 
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
     st.title("🎯 Career Agent")
+    st.markdown(f"Signed in as **{html.escape(ss.user.get('name') or '')}**  \n<span class='muted'>{html.escape(ss.user.get('email') or '')}</span>",
+                unsafe_allow_html=True)
+    if st.button("Log out", width="stretch"):
+        for key in ("token", "user", "analysis", "interview"):
+            ss.pop(key, None)
+        st.rerun()
+    st.divider()
     health = get_health()
     if health:
         st.success("Backend online")

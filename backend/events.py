@@ -30,6 +30,7 @@ from .database import now_iso
 log = logging.getLogger(__name__)
 
 EVENTS = {
+    "user.registered",       # new account -> send welcome mail
     "analysis.completed",    # resume analysed -> send "your career report" mail
     "interview.completed",   # mock interview finished -> send interview feedback mail
 }

@@ -4,6 +4,8 @@ Repository: https://github.com/aashishsingaraju/AI-Career-Placement-Agent
 
 This plan covers the work left to finish the project and how to deploy it. Read sections 1 to 3 first, then the section for your own workstream.
 
+> **Status, 14 Dec 2026:** Workstreams A (sign-in) and B (n8n emails, including the weekly-digest and welcome-email stretch goals) are **done** and tested (21 automated tests, plus a live run of both n8n workflows). Only **deployment (section 6)** is left. Sections 4 and 5 now describe what was built, so you can review or extend it.
+
 ---
 
 ## 1. Where the project stands
@@ -22,11 +24,12 @@ The core agentic system works end to end and is tested (`python -m pytest -q`, 1
 | **New: event hook for n8n** | `backend/events.py` POSTs `analysis.completed` and `interview.completed` to `N8N_WEBHOOK_URL` (non-blocking, with a shared secret) |
 | **New: deployment files** | `Dockerfile`, `docker-compose.yml` (backend + frontend + MongoDB + n8n), GitHub Actions CI (`.github/workflows/ci.yml`) |
 
+| **Done: sign-in** | `backend/auth.py` (bcrypt + JWT), `/auth/register`, `/auth/login`, `/auth/me`, Streamlit sign-in screen, every analysis and interview is private to its user |
+| **Done: n8n emails** | `n8n/workflows/`: welcome, career report and interview feedback emails + a Monday weekly digest (`GET /reports/weekly`). Templates in `n8n/src/` |
+
 **What's left:**
 
-1. **Sign-in:** user accounts, so each student sees only their own analyses and interviews, and so emails go to the right person.
-2. **n8n custom reports:** email the student a report after each action on the platform.
-3. **Deployment:** host everything publicly for the demo.
+1. **Deployment:** host everything publicly for the demo (section 6).
 
 ---
 
@@ -36,7 +39,7 @@ The core agentic system works end to end and is tested (`python -m pytest -q`, 1
 |---|---|---|---|
 | A. Sign-in / authentication | Teammate 1 | `feature/auth` | n/a |
 | B. n8n report emails | Teammate 2 | `feature/n8n-reports` | Can start right away with test payloads. Real recipient emails need A |
-| C. Integration, deployment, final testing | Akshita | `main` | A + B merged |
+| C. Integration, deployment, final testing | Aashish | `main` | A + B merged |
 
 The only shared contract between A and B is the `user` object in the event payload: `{"id", "email", "name"}`. Agree on it once and don't change it.
 
@@ -102,11 +105,11 @@ Use email + password accounts with **JWT tokens issued by the FastAPI backend**,
 **Tests**: register → login → `/auth/me`; a request without a token gets 401; user A cannot read user B's analysis.
 
 ### Done when
-- [ ] A new user can register, log in, log out and log in again
-- [ ] Analyses and interviews are private to each user
-- [ ] Events sent to n8n contain the real `user.email`
-- [ ] Passwords are stored only as bcrypt hashes, and `JWT_SECRET` is only in `.env` / host settings
-- [ ] Tests pass in CI
+- [x] A new user can register, log in, log out and log in again
+- [x] Analyses and interviews are private to each user
+- [x] Events sent to n8n contain the real `user.email`
+- [x] Passwords are stored only as bcrypt hashes, and `JWT_SECRET` is only in `.env` / host settings
+- [x] Tests pass in CI
 
 ---
 
@@ -143,20 +146,22 @@ The backend side is already done. The full payload reference is in `n8n/README.m
 9. **Test** with the `curl` command in `n8n/README.md`, then from the real app by setting `N8N_WEBHOOK_URL` in `.env`.
 10. **Export** each workflow (`… → Download`) to `n8n/workflows/*.json` and commit it. **Remove credentials before committing**, because n8n exports don't include secrets but double-check anyway.
 
-### Stretch goals (if time permits)
+How to import and configure the finished workflows: see `n8n/README.md`.
+
+### Stretch goals (if time permits): weekly digest and welcome email are done
 - **Weekly progress digest:** a Schedule trigger → HTTP Request to a new backend endpoint (e.g. `GET /reports/weekly`, protected by the same secret) → one email per user with that week's activity.
 - Log every sent email to a Google Sheet for the demo.
 - A `user.registered` welcome email (Teammate 1 adds the `emit_event` call, and you add the branch).
 
 ### Done when
-- [ ] Analysing a resume sends a formatted Career Report email to the signed-in user within a minute
-- [ ] Finishing an interview sends an Interview Feedback email
-- [ ] Requests with a wrong secret are rejected
-- [ ] Workflow JSON files are committed in `n8n/workflows/`
+- [x] Analysing a resume sends a formatted Career Report email to the signed-in user within a minute
+- [x] Finishing an interview sends an Interview Feedback email
+- [x] Requests with a wrong secret are rejected
+- [x] Workflow JSON files are committed in `n8n/workflows/`
 
 ---
 
-## 6. Workstream C: Integration and deployment (Akshita)
+## 6. Workstream C: Integration and deployment (Aashish)
 
 ### Recommended hosting (free or cheap tiers, good for a student demo)
 
@@ -201,7 +206,7 @@ Check each provider's current free-tier limits before you pick. An alternative i
 
 ## 7. Suggested timeline
 
-| Phase | Teammate 1 (Auth) | Teammate 2 (n8n) | Akshita |
+| Phase | Teammate 1 (Auth) | Teammate 2 (n8n) | Aashish |
 |---|---|---|---|
 | Days 1–2 | Backend auth module, endpoints, tests | n8n running, webhook + secret check, test with curl | Repo pushed, collaborators added, Atlas + Render accounts set up |
 | Days 3–4 | Streamlit login UI, per-user data | Both email templates working with a test address | First deployment of the current `main` (without auth) |

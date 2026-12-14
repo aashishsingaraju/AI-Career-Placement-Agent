@@ -4,6 +4,7 @@ Collections used:
   analyses    - full result of one resume analysis (profile, jobs, gap, roadmap)
   interviews  - mock-interview sessions (questions, answers, evaluations)
   job_cache   - cached job-search API results
+  users       - accounts for sign-in (email unique, bcrypt password hash)
 """
 from __future__ import annotations
 
@@ -40,6 +41,9 @@ class Database:
                 self._db = client[settings.MONGO_DB]
                 self._db["analyses"].create_index("created_at")
                 self._db["job_cache"].create_index("key", unique=True)
+                self._db["users"].create_index("email", unique=True)
+                self._db["analyses"].create_index("user_id")
+                self._db["interviews"].create_index("user_id")
                 self.backend = "mongodb"
                 log.info("Connected to MongoDB at %s", settings.MONGO_URI)
             except Exception as exc:
@@ -74,13 +78,31 @@ class Database:
                 if doc_id in self._mem[collection]:
                     self._mem[collection][doc_id].update(fields)
 
-    def list(self, collection: str, limit: int = 20, fields: list[str] | None = None) -> list[dict]:
+    def find_one(self, collection: str, where: dict) -> dict | None:
+        """First document whose fields equal all values in ``where``."""
+        rows = self.list(collection, limit=1, where=where)
+        return rows[0] if rows else None
+
+    def list(
+        self,
+        collection: str,
+        limit: int = 20,
+        fields: list[str] | None = None,
+        where: dict | None = None,
+    ) -> list[dict]:
+        """Newest first. ``where`` is an equality filter, e.g. {"user_id": "..."}."""
+        where = where or {}
         if self._db is not None:
             projection = {f: 1 for f in fields} if fields else None
-            cursor = self._db[collection].find({}, projection).sort("created_at", -1).limit(limit)
+            cursor = self._db[collection].find(where, projection).sort("created_at", -1)
+            if limit:
+                cursor = cursor.limit(limit)
             return list(cursor)
-        docs = sorted(self._mem[collection].values(), key=lambda d: d.get("created_at", ""), reverse=True)
-        docs = docs[:limit]
+        with self._lock:
+            docs = [d for d in self._mem[collection].values() if all(d.get(k) == v for k, v in where.items())]
+        docs = sorted(docs, key=lambda d: d.get("created_at", ""), reverse=True)
+        if limit:
+            docs = docs[:limit]
         if fields:
             docs = [{k: d.get(k) for k in ["_id", *fields] if k in d} for d in docs]
         return copy.deepcopy(docs)

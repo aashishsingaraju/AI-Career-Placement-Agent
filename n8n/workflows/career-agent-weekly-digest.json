@@ -1,0 +1,154 @@
+{
+  "name": "Career Agent - weekly digest",
+  "nodes": [
+    {
+      "id": "wk-schedule",
+      "name": "Every Monday 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wk-manual",
+      "name": "Send now (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wk-fetch",
+      "name": "Get weekly report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "url": "http://backend:8000/reports/weekly",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "careerAgentSecret",
+          "name": "Career Agent webhook secret"
+        }
+      }
+    },
+    {
+      "id": "wk-build",
+      "name": "Build digest emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// n8n Code node: \"Build digest emails\" (workflow: Career Agent - weekly digest)\n// Input : one item from the HTTP Request node -> GET /reports/weekly\n//         {period_start, period_end, users: [{user, analyses, interviews_completed, ...}]}\n// Output: one item per active user -> {from, to, subject, html}\n\n// ---- edit these two lines ----\nconst FROM = 'AI Career Agent <your.address@gmail.com>';   // must match your SMTP / Gmail account\nconst APP_URL = 'http://localhost:8501';                   // the Streamlit app link shown in emails\n\nconst esc = (v) => String(v ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst row = (label, value) => `<tr><td style=\"padding:6px 10px;color:#6b7280\">${esc(label)}</td><td style=\"padding:6px 10px;font-weight:bold\">${esc(value ?? '-')}</td></tr>`;\n\nconst out = [];\nfor (const item of $input.all()) {\n  const report = item.json || {};\n  const day = (iso) => (iso || '').slice(0, 10);\n  for (const u of report.users || []) {\n    const user = u.user || {};\n    if (!user.email) continue;\n    const tips = [];\n    if (!u.interviews_completed) tips.push('Finish at least one mock interview this week.');\n    if ((u.weak_topics || []).length) tips.push('Revise: ' + u.weak_topics.join(', ') + '.');\n    if (u.latest_match_percent != null && u.latest_match_percent < 70) tips.push('Work through the next week of your roadmap to raise your skill match.');\n    if (!tips.length) tips.push('Great work — keep the streak going!');\n    const html = `<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#1f2937;line-height:1.5\">\n      <div style=\"background:#4f46e5;color:#fff;padding:16px 20px;border-radius:8px 8px 0 0\"><b>🎯 Your weekly placement-prep digest</b></div>\n      <div style=\"border:1px solid #e5e7eb;border-top:none;padding:20px;border-radius:0 0 8px 8px\">\n      <p>Hi ${esc(user.name || 'there')}, here's your progress from ${esc(day(report.period_start))} to ${esc(day(report.period_end))}.</p>\n      <table style=\"border-collapse:collapse;width:100%\">\n        ${row('Resume analyses', u.analyses)}\n        ${row('Mock interviews completed', u.interviews_completed)}\n        ${row('Target role', u.latest_target_role)}\n        ${row('Latest skill match', u.latest_match_percent != null ? u.latest_match_percent + '%' : null)}\n        ${row('Latest resume score', u.latest_resume_score != null ? u.latest_resume_score + '/100' : null)}\n        ${row('Average interview score', u.average_interview_score != null ? u.average_interview_score + '/100' : null)}\n      </table>\n      <h3>Focus for next week</h3><ul>${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>\n      <p style=\"margin:24px 0\"><a href=\"${esc(APP_URL)}\" style=\"background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none\">Open the app</a></p>\n      </div></div>`;\n    out.push({ json: { from: FROM, to: user.email, subject: 'Your weekly placement-prep digest', html } });\n  }\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wk-send",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        780,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "careerAgentSmtp",
+          "name": "Career Agent SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Monday 9:00": {
+      "main": [
+        [
+          {
+            "node": "Get weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send now (test)": {
+      "main": [
+        [
+          {
+            "node": "Get weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get weekly report": {
+      "main": [
+        [
+          {
+            "node": "Build digest emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build digest emails": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}

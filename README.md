@@ -23,7 +23,9 @@ Upload a resume PDF and a team of AI agents built with **LangGraph** and **Gemin
 | LLM | Google Gemini API (`google-genai`, default `gemini-3.8-flash`, with automatic retry + fallback models) |
 | Embeddings | Gemini `gemini-embedding-001` (offline fallback: feature hashing) |
 | Backend | FastAPI + Uvicorn |
-| Frontend | Streamlit |
+| Frontend | Streamlit (with sign-in screen) |
+| Auth | JWT (PyJWT) + bcrypt password hashing |
+| Automation | n8n (webhook + scheduled workflows) sending HTML report emails |
 | Resume parsing | PyMuPDF (`fitz`) |
 | Database | MongoDB (`pymongo`), with an automatic in-memory fallback |
 | Job discovery | Remotive public API, Adzuna API, JSearch (RapidAPI), bundled sample feed |
@@ -108,10 +110,11 @@ AI-Career-Placement-Agent/
 │   │   └── question_bank.py  # 46 interview questions with key points
 │   └── data/sample_jobs.json # demo job feed (clearly marked sample data)
 ├── frontend/app.py           # Streamlit UI (7 tabs)
-├── scripts/make_sample_resume.py
+├── scripts/                  # make_sample_resume.py, build_n8n_workflows.py
 ├── samples/sample_resume.pdf # fictional resume for demos
+│   ├── auth.py               # sign-in: bcrypt passwords, JWT tokens
 │   └── events.py             # platform events -> n8n webhook (report emails)
-├── n8n/                      # n8n workflow exports + event payload docs
+├── n8n/                      # n8n workflows (workflows/), email templates (src/), setup guide
 ├── docs/TEAM_PLAN.md         # remaining work & deployment plan
 ├── tests/                    # offline tests (pipeline, LLM fallback, events)
 ├── Dockerfile / docker-compose.yml
@@ -135,7 +138,7 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Edit `.env` and set `GEMINI_API_KEY` (free key from https://aistudio.google.com/apikey).
+Edit `.env` and set `GEMINI_API_KEY` (free key from https://aistudio.google.com/apikey) and `JWT_SECRET` (any long random string: `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
 Optional: start MongoDB (`mongod`) and add Adzuna / JSearch keys for more live jobs.
 
 Run the backend and the frontend in **two terminals**:
@@ -148,7 +151,7 @@ run_backend.bat
 run_frontend.bat
 ```
 
-* Frontend: http://localhost:8501
+* Frontend: http://localhost:8501 (create an account on the sign-in screen)
 * API docs (Swagger): http://localhost:8000/docs
 
 Make a demo resume (already included in `samples/`):
@@ -178,7 +181,10 @@ docker compose up --build
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | LLM / DB / vector backend status |
+| GET | `/health` | LLM / DB / vector backend / automation status (public) |
+| POST | `/auth/register` | `{name, email, password}` returns `{token, user}` |
+| POST | `/auth/login` | `{email, password}` returns `{token, user}` |
+| GET | `/auth/me` | The signed-in user |
 | GET | `/roles` | Role profiles |
 | POST | `/analyze` | multipart: `file` (PDF), `target_role`, `location`, `weeks`, `hours_per_week`. Runs the full agent graph |
 | GET | `/analyses` · `/analyses/{id}` | History of saved analyses (MongoDB) |
@@ -187,18 +193,26 @@ docker compose up --build
 | POST | `/interview/{id}/answer` | `{answer}` returns the evaluation and the next or follow-up question |
 | POST | `/interview/{id}/finish` | End early and get the report |
 | GET | `/interview/{id}` | Full interview transcript |
+| GET | `/reports/weekly` | Per-user activity of the last 7 days, for the n8n weekly digest (header `X-Webhook-Secret`) |
 
-**MongoDB collections:** `analyses`, `interviews`, `job_cache`.
+All endpoints except `/health`, `/roles`, `/auth/register`, `/auth/login` and `/reports/weekly` need `Authorization: Bearer <token>`. Every user only sees their own analyses and interviews.
+
+**MongoDB collections:** `users`, `analyses`, `interviews`, `job_cache`.
 
 ---
 
 ## 📬 Automation (n8n)
 
-After a resume analysis or a mock interview, the backend sends an event to `N8N_WEBHOOK_URL`. n8n turns it into a personalised report email. See [`n8n/README.md`](n8n/README.md).
+The backend sends an event to `N8N_WEBHOOK_URL` when a user signs up, finishes a resume analysis or finishes a mock interview. Two ready-made n8n workflows (in `n8n/workflows/`) turn these into emails:
+
+* **Event emails:** a welcome mail, a career report (scores, skills to learn, top jobs) and interview feedback
+* **Weekly digest:** every Monday at 9:00 each active user gets a progress summary
+
+Setup steps are in [`n8n/README.md`](n8n/README.md).
 
 ## 🗺️ Roadmap & team plan
 
-Sign-in, n8n report emails and deployment are in progress. See [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md).
+Sign-in and the n8n report emails are done. Deployment is next. See [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md).
 
 ---
 
