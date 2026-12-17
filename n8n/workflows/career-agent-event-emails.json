@@ -2,7 +2,13 @@
   "name": "Career Agent - event emails",
   "nodes": [
     {
-      "id": "evt-webhook",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "career-agent-events",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "b7bf3eab-8306-4f24-b023-5863f27b4c28",
       "name": "Platform event",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -10,61 +16,55 @@
         0,
         0
       ],
-      "webhookId": "5f0c3b2e-8a7d-4a51-9a52-0c6c2a7e1a01",
-      "parameters": {
-        "httpMethod": "POST",
-        "path": "career-agent-events",
-        "authentication": "headerAuth",
-        "responseMode": "onReceived",
-        "options": {}
-      },
+      "webhookId": "304a3d9e-99f7-48df-bc7b-089cee067dec",
       "credentials": {
         "httpHeaderAuth": {
-          "id": "careerAgentSecret",
+          "id": "ATztCb7TnuQErUvj",
           "name": "Career Agent webhook secret"
         }
       }
     },
     {
-      "id": "evt-build",
+      "parameters": {
+        "jsCode": "// n8n Code node: \"Build email\" (workflow: Career Agent - event emails)\n// Input : items from the Webhook node -> item.json.body = {event, occurred_at, user, data}\n// Output: one item per email -> {from, to, subject, html}\n// Items without a user email or with an unknown event are dropped (no error).\n\n// ---- edit these two lines ----\nconst FROM = 'AI Career Agent <pavithrapriyanka5@gmail.com>';   // must match your SMTP / Gmail account\nconst APP_URL = 'http://localhost:8501';                   // the Streamlit app link shown in emails\n\nconst esc = (v) => String(v ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst list = (arr) => (arr && arr.length ? '<ul>' + arr.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p style=\"color:#6b7280\">None</p>');\nconst stat = (label, value) => `<td style=\"padding:10px 14px;background:#f3f4f6;border-radius:6px;text-align:center\">\n  <div style=\"font-size:22px;font-weight:bold;color:#111827\">${esc(value ?? '-')}</div>\n  <div style=\"font-size:12px;color:#6b7280\">${esc(label)}</div></td>`;\nconst button = (text) => `<p style=\"margin:24px 0\"><a href=\"${esc(APP_URL)}\" style=\"background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none\">${esc(text)}</a></p>`;\nconst layout = (title, inner) => `<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#1f2937;line-height:1.5\">\n  <div style=\"background:#4f46e5;color:#fff;padding:16px 20px;border-radius:8px 8px 0 0\"><b>🎯 AI Career &amp; Placement Agent</b></div>\n  <div style=\"border:1px solid #e5e7eb;border-top:none;padding:20px;border-radius:0 0 8px 8px\">\n  <h2 style=\"margin-top:0\">${esc(title)}</h2>${inner}\n  <p style=\"font-size:12px;color:#9ca3af;margin-top:28px\">You received this because you used the AI Career &amp; Placement Agent.</p></div></div>`;\n\nfunction welcome(user) {\n  return {\n    subject: 'Welcome to AI Career & Placement Agent',\n    html: layout(`Welcome, ${user.name || 'there'}!`, `\n      <p>Your account is ready. Here is what the agents can do for you:</p>\n      <ol><li>Analyse your resume and give it an ATS-style score</li>\n      <li>Recommend roles and find matching jobs</li>\n      <li>Show your skill gap and build a week-by-week roadmap</li>\n      <li>Run mock interviews with instant feedback</li></ol>\n      <p>Each time you finish an analysis or an interview, we'll email you a short report.</p>\n      ${button('Upload your resume')}`),\n  };\n}\n\nfunction careerReport(user, d) {\n  const jobs = (d.top_jobs || []).map((j) => `<li>${j.url ? `<a href=\"${esc(j.url)}\">${esc(j.title)}</a>` : esc(j.title)}${j.company ? ' — ' + esc(j.company) : ''}</li>`).join('');\n  return {\n    subject: `Your career report: ${d.target_role || 'results ready'}`,\n    html: layout(`Hi ${user.name || d.student_name || 'there'}, your career report is ready`, `\n      <table style=\"width:100%;border-spacing:8px\"><tr>\n        ${stat('Resume score', d.resume_score != null ? d.resume_score + '/100' : '-')}\n        ${stat('Skill match', d.match_percent != null ? d.match_percent + '%' : '-')}\n        ${stat('Best-fit role', d.target_role)}</tr></table>\n      <h3>Skills to learn next</h3>${list(d.missing_skills)}\n      <h3>Recommended roles</h3>${list(d.recommended_roles)}\n      <h3>Top matching jobs</h3>${jobs ? '<ul>' + jobs + '</ul>' : '<p style=\"color:#6b7280\">No jobs found this time.</p>'}\n      ${d.summary ? `<h3>Advisor's summary</h3><p>${esc(d.summary).replace(/\\n/g, '<br>')}</p>` : ''}\n      ${button('Practise a mock interview')}`),\n  };\n}\n\nfunction interviewReport(user, d) {\n  const r = d.report || {};\n  return {\n    subject: `Mock interview feedback: ${r.overall_score ?? '-'}/100 (${d.role || 'interview'})`,\n    html: layout(`Hi ${user.name || 'there'}, here's your interview feedback`, `\n      <table style=\"width:100%;border-spacing:8px\"><tr>\n        ${stat('Overall score', r.overall_score != null ? r.overall_score + '/100' : '-')}\n        ${stat('Verdict', r.verdict)}\n        ${stat('Questions answered', d.answered)}</tr></table>\n      <h3>Strong topics</h3>${list(r.strong_topics)}\n      <h3>Topics to revise</h3>${list(r.weak_topics)}\n      ${r.summary ? `<h3>Summary</h3><p>${esc(r.summary)}</p>` : ''}\n      ${button('Try another interview')}`),\n  };\n}\n\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body || item.json;          // Webhook node puts the POST body in .body\n  const user = body.user || {};\n  if (!user.email) continue;                         // nobody to send to\n  let mail = null;\n  if (body.event === 'user.registered') mail = welcome(user);\n  else if (body.event === 'analysis.completed') mail = careerReport(user, body.data || {});\n  else if (body.event === 'interview.completed') mail = interviewReport(user, body.data || {});\n  if (mail) out.push({ json: { from: FROM, to: user.email, event: body.event, ...mail } });\n}\nreturn out;\n"
+      },
+      "id": "e0f098e1-1aa8-4600-a5b1-36c8cf60c09d",
       "name": "Build email",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        260,
+        256,
         0
-      ],
-      "parameters": {
-        "jsCode": "// n8n Code node: \"Build email\" (workflow: Career Agent - event emails)\n// Input : items from the Webhook node -> item.json.body = {event, occurred_at, user, data}\n// Output: one item per email -> {from, to, subject, html}\n// Items without a user email or with an unknown event are dropped (no error).\n\n// ---- edit these two lines ----\nconst FROM = 'AI Career Agent <your.address@gmail.com>';   // must match your SMTP / Gmail account\nconst APP_URL = 'http://localhost:8501';                   // the Streamlit app link shown in emails\n\nconst esc = (v) => String(v ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst list = (arr) => (arr && arr.length ? '<ul>' + arr.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p style=\"color:#6b7280\">None</p>');\nconst stat = (label, value) => `<td style=\"padding:10px 14px;background:#f3f4f6;border-radius:6px;text-align:center\">\n  <div style=\"font-size:22px;font-weight:bold;color:#111827\">${esc(value ?? '-')}</div>\n  <div style=\"font-size:12px;color:#6b7280\">${esc(label)}</div></td>`;\nconst button = (text) => `<p style=\"margin:24px 0\"><a href=\"${esc(APP_URL)}\" style=\"background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none\">${esc(text)}</a></p>`;\nconst layout = (title, inner) => `<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#1f2937;line-height:1.5\">\n  <div style=\"background:#4f46e5;color:#fff;padding:16px 20px;border-radius:8px 8px 0 0\"><b>🎯 AI Career &amp; Placement Agent</b></div>\n  <div style=\"border:1px solid #e5e7eb;border-top:none;padding:20px;border-radius:0 0 8px 8px\">\n  <h2 style=\"margin-top:0\">${esc(title)}</h2>${inner}\n  <p style=\"font-size:12px;color:#9ca3af;margin-top:28px\">You received this because you used the AI Career &amp; Placement Agent.</p></div></div>`;\n\nfunction welcome(user) {\n  return {\n    subject: 'Welcome to AI Career & Placement Agent',\n    html: layout(`Welcome, ${user.name || 'there'}!`, `\n      <p>Your account is ready. Here is what the agents can do for you:</p>\n      <ol><li>Analyse your resume and give it an ATS-style score</li>\n      <li>Recommend roles and find matching jobs</li>\n      <li>Show your skill gap and build a week-by-week roadmap</li>\n      <li>Run mock interviews with instant feedback</li></ol>\n      <p>Each time you finish an analysis or an interview, we'll email you a short report.</p>\n      ${button('Upload your resume')}`),\n  };\n}\n\nfunction careerReport(user, d) {\n  const jobs = (d.top_jobs || []).map((j) => `<li>${j.url ? `<a href=\"${esc(j.url)}\">${esc(j.title)}</a>` : esc(j.title)}${j.company ? ' — ' + esc(j.company) : ''}</li>`).join('');\n  return {\n    subject: `Your career report: ${d.target_role || 'results ready'}`,\n    html: layout(`Hi ${user.name || d.student_name || 'there'}, your career report is ready`, `\n      <table style=\"width:100%;border-spacing:8px\"><tr>\n        ${stat('Resume score', d.resume_score != null ? d.resume_score + '/100' : '-')}\n        ${stat('Skill match', d.match_percent != null ? d.match_percent + '%' : '-')}\n        ${stat('Best-fit role', d.target_role)}</tr></table>\n      <h3>Skills to learn next</h3>${list(d.missing_skills)}\n      <h3>Recommended roles</h3>${list(d.recommended_roles)}\n      <h3>Top matching jobs</h3>${jobs ? '<ul>' + jobs + '</ul>' : '<p style=\"color:#6b7280\">No jobs found this time.</p>'}\n      ${d.summary ? `<h3>Advisor's summary</h3><p>${esc(d.summary).replace(/\\n/g, '<br>')}</p>` : ''}\n      ${button('Practise a mock interview')}`),\n  };\n}\n\nfunction interviewReport(user, d) {\n  const r = d.report || {};\n  return {\n    subject: `Mock interview feedback: ${r.overall_score ?? '-'}/100 (${d.role || 'interview'})`,\n    html: layout(`Hi ${user.name || 'there'}, here's your interview feedback`, `\n      <table style=\"width:100%;border-spacing:8px\"><tr>\n        ${stat('Overall score', r.overall_score != null ? r.overall_score + '/100' : '-')}\n        ${stat('Verdict', r.verdict)}\n        ${stat('Questions answered', d.answered)}</tr></table>\n      <h3>Strong topics</h3>${list(r.strong_topics)}\n      <h3>Topics to revise</h3>${list(r.weak_topics)}\n      ${r.summary ? `<h3>Summary</h3><p>${esc(r.summary)}</p>` : ''}\n      ${button('Try another interview')}`),\n  };\n}\n\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body || item.json;          // Webhook node puts the POST body in .body\n  const user = body.user || {};\n  if (!user.email) continue;                         // nobody to send to\n  let mail = null;\n  if (body.event === 'user.registered') mail = welcome(user);\n  else if (body.event === 'analysis.completed') mail = careerReport(user, body.data || {});\n  else if (body.event === 'interview.completed') mail = interviewReport(user, body.data || {});\n  if (mail) out.push({ json: { from: FROM, to: user.email, event: body.event, ...mail } });\n}\nreturn out;\n"
-      }
+      ]
     },
     {
-      "id": "evt-send",
-      "name": "Send email",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
-      "position": [
-        520,
-        0
-      ],
       "parameters": {
         "fromEmail": "={{ $json.from }}",
         "toEmail": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "emailFormat": "html",
         "html": "={{ $json.html }}",
         "options": {
           "appendAttribution": false
         }
       },
+      "id": "609cb0ee-b7cf-4f4a-b0a8-9a3f9c02745e",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        528,
+        0
+      ],
+      "webhookId": "69ddf0fa-f7ff-43d4-bc47-e00830efa60a",
       "credentials": {
         "smtp": {
-          "id": "careerAgentSmtp",
+          "id": "4Q95rMoqjsaOmrhe",
           "name": "Career Agent SMTP"
         }
       }
     }
   ],
+  "pinData": {},
   "connections": {
     "Platform event": {
       "main": [
@@ -89,9 +89,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "active": false,
-  "pinData": {}
+  "versionId": "05c37d1d-6083-49ec-ace9-1050f974fc09",
+  "meta": {
+    "instanceId": "2a0cbe2653070d2670d749199730a9193736b26a46af0f651ee58da6f13ee4f1"
+  },
+  "nodeGroups": [],
+  "id": "TRL7Yev7eKsTTBT8",
+  "tags": []
 }
